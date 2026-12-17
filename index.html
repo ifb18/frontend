@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Panel de monitorización y predicción de consumo energético.">
+  <title>Energy Prediction</title>
+
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" crossorigin="anonymous">
+
+  <style>
+
+    :root {
+      --ink: #10231f;
+      --ink-soft: #4a5c57;
+      --canvas: #eef2ef;
+      --surface: #ffffff;
+      --line: #d5ddd9;
+      --primary: #0b6e5f;
+      --primary-dark: #095448;
+      --amber: #e8a317;
+      --bs-body-bg: var(--canvas);
+      --bs-body-color: var(--ink);
+      --bs-primary: var(--primary);
+      --bs-primary-rgb: 11, 110, 95;
+    }
+
+    body {
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+
+    .app-header { background: var(--ink); color: #fff; }
+    .brand-icon {
+      width: 2.5rem; height: 2.5rem;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: .6rem; background: var(--amber); color: var(--ink); font-size: 1.35rem;
+    }
+    .app-header .subtitle { color: #c3d1cc; }
+
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: .75rem;
+      box-shadow: 0 1px 2px rgba(16, 35, 31, .06);
+      height: 100%;
+    }
+    .panel-header { border-bottom: 1px solid var(--line); }
+    .panel-title { font-size: 1.05rem; font-weight: 600; margin: 0; }
+    .error-box { display: flex; gap: 1rem; align-items: flex-start; }
+    .text-soft { color: var(--ink-soft); }
+
+
+    .btn-primary {
+      --bs-btn-bg: var(--primary);
+      --bs-btn-border-color: var(--primary);
+      --bs-btn-hover-bg: var(--primary-dark);
+      --bs-btn-hover-border-color: var(--primary-dark);
+      --bs-btn-active-bg: var(--primary-dark);
+      --bs-btn-active-border-color: var(--primary-dark);
+      --bs-btn-disabled-bg: var(--primary);
+      --bs-btn-disabled-border-color: var(--primary);
+      --bs-btn-disabled-opacity: .7;
+      font-weight: 600;
+    }
+    :focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+
+    .state-box { min-height: 18rem; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2rem 1rem; }
+    .state-box[hidden] { display: none; }
+    .state-icon {
+      width: 4.5rem; height: 4.5rem; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: #e3efec; color: var(--primary); font-size: 2rem; margin-bottom: 1rem;
+    }
+
+
+    .prediction-label { color: var(--ink-soft); font-weight: 500; }
+    .prediction-value {
+      font-size: clamp(3.5rem, 11vw, 6.5rem);
+      font-weight: 700; line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -.02em;
+      margin: .25rem 0 1rem;
+      overflow-wrap: anywhere;
+    }
+    .timestamp-chip {
+      display: inline-flex; align-items: center; gap: .5rem;
+      background: #f3f6f4; border: 1px solid var(--line);
+      border-radius: 2rem; padding: .4rem .9rem; color: var(--ink);
+    }
+
+
+    .result-accent { height: 4px; width: 5rem; background: var(--amber); border-radius: 2px; margin: 0 auto 1.25rem; }
+
+
+    .trace-item { padding: .85rem 0; border-bottom: 1px solid var(--line); }
+    .trace-item:last-child { border-bottom: 0; }
+    .trace-item dt { font-size: .875rem; font-weight: 500; color: var(--ink-soft); margin-bottom: .25rem; }
+    .trace-item dd { margin: 0; }
+    .trace-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: .9rem; overflow-wrap: anywhere;
+    }
+    .copy-btn { --bs-btn-padding-x: .5rem; --bs-btn-padding-y: .2rem; flex-shrink: 0; }
+
+
+    @media (prefers-reduced-motion: reduce) {
+      .spinner-border { animation-duration: 1.6s; }
+    }
+  </style>
+</head>
+
+<body>
+  <a class="visually-hidden-focusable position-absolute m-2 p-2 bg-white" href="#contenido">Saltar al contenido</a>
+
+
+  <header class="app-header py-3">
+    <div class="container d-flex align-items-center gap-3">
+      <span class="brand-icon" aria-hidden="true"><i class="bi bi-lightning-charge-fill"></i></span>
+      <div>
+        <h1 class="h5 mb-0">Energy Prediction</h1>
+        <p class="subtitle small mb-0">Predicción de consumo energético</p>
+      </div>
+    </div>
+  </header>
+
+  <main id="contenido" class="container py-4 py-lg-5">
+    <div class="row g-4">
+
+
+      <section class="col-lg-8" aria-labelledby="titulo-prediccion">
+        <div class="panel">
+          <div class="panel-header d-flex flex-wrap align-items-center justify-content-between gap-3 p-3 p-md-4">
+            <h2 id="titulo-prediccion" class="panel-title">Predicción de consumo</h2>
+            <button id="predictBtn" type="button" class="btn btn-primary">
+              <span id="btnSpinner" class="spinner-border spinner-border-sm me-2" aria-hidden="true" hidden></span>
+              <i id="btnIcon" class="bi bi-play-fill me-1" aria-hidden="true"></i>
+              <span id="btnText">Solicitar predicción</span>
+            </button>
+          </div>
+
+          <div class="p-3 p-md-4">
+
+            <div id="errorBox" class="alert alert-danger error-box" role="alert" hidden>
+              <i class="bi bi-exclamation-triangle-fill fs-5" aria-hidden="true"></i>
+              <div>
+                <p class="fw-semibold mb-1">No se pudo obtener la predicción</p>
+                <p id="errorText" class="mb-0"></p>
+              </div>
+            </div>
+
+
+            <div id="liveStatus" class="visually-hidden" role="status" aria-live="polite"></div>
+
+
+            <div id="stateEmpty" class="state-box">
+              <span class="state-icon" aria-hidden="true"><i class="bi bi-lightning-charge"></i></span>
+              <h3 class="h5">Aún no hay ninguna predicción</h3>
+              <p class="text-soft mb-0" style="max-width: 28rem;">
+                Pulsa <strong>Solicitar predicción</strong> para que el modelo calcule el valor de consumo energético.
+              </p>
+            </div>
+
+
+            <div id="stateLoading" class="state-box" hidden>
+              <div class="spinner-border text-success mb-3" style="width: 3rem; height: 3rem;" aria-hidden="true"></div>
+              <h3 class="h5">Generando predicción…</h3>
+              <p class="text-soft mb-0">Se están adquiriendo los datos y ejecutando el modelo.</p>
+            </div>
+
+
+            <div id="stateResult" class="state-box" hidden>
+              <div class="result-accent" aria-hidden="true"></div>
+              <p class="prediction-label mb-0">Valor predicho</p>
+              <p id="predictionValue" class="prediction-value">—</p>
+              <p class="timestamp-chip mb-0">
+                <i class="bi bi-clock-history" aria-hidden="true"></i>
+                <span class="visually-hidden">Generada el </span>
+                <time id="predictionTime" datetime="">—</time>
+              </p>
+              <p id="timezoneNote" class="small text-soft mt-2 mb-0"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <section class="col-lg-4" aria-labelledby="titulo-trazabilidad">
+        <div class="panel">
+          <div class="panel-header p-3 p-md-4">
+            <h2 id="titulo-trazabilidad" class="panel-title">
+              <i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>Trazabilidad
+            </h2>
+          </div>
+          <dl class="mb-0 px-3 px-md-4 py-2">
+            <div class="trace-item">
+              <dt>Identificador de los datos</dt>
+              <dd class="d-flex align-items-center justify-content-between gap-2">
+                <span id="dataId" class="trace-code text-soft">Sin datos</span>
+                <button type="button" class="btn btn-outline-secondary copy-btn" data-copy="dataId" aria-label="Copiar identificador de los datos" hidden>
+                  <i class="bi bi-clipboard" aria-hidden="true"></i>
+                </button>
+              </dd>
+            </div>
+            <div class="trace-item">
+              <dt>Identificador de la predicción</dt>
+              <dd class="d-flex align-items-center justify-content-between gap-2">
+                <span id="predictionId" class="trace-code text-soft">Sin datos</span>
+                <button type="button" class="btn btn-outline-secondary copy-btn" data-copy="predictionId" aria-label="Copiar identificador de la predicción" hidden>
+                  <i class="bi bi-clipboard" aria-hidden="true"></i>
+                </button>
+              </dd>
+            </div>
+            <div class="trace-item">
+              <dt>Marca de tiempo original (UTC)</dt>
+              <dd><span id="rawTimestamp" class="trace-code text-soft">Sin datos</span></dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+
+    const ENDPOINT = "http://localhost:8080/executions";
+    const TIMEOUT_MS = 60000;
+
+    const $ = (id) => document.getElementById(id);
+    const btn = $("predictBtn"), btnText = $("btnText"), btnIcon = $("btnIcon"), btnSpinner = $("btnSpinner");
+    const states = { empty: $("stateEmpty"), loading: $("stateLoading"), result: $("stateResult") };
+    const errorBox = $("errorBox"), errorText = $("errorText"), liveStatus = $("liveStatus");
+
+    let hasResult = false;
+
+
+
+    const numberFormat = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+
+    const dateFormat = new Intl.DateTimeFormat("es-ES", { dateStyle: "long", timeStyle: "medium" });
+
+
+    function showState(name) {
+      Object.entries(states).forEach(([key, el]) => { el.hidden = key !== name; });
+    }
+
+    function setLoading(isLoading) {
+      btn.disabled = isLoading;
+      btnSpinner.hidden = !isLoading;
+      btnIcon.hidden = isLoading;
+      btnText.textContent = isLoading ? "Solicitando…" : "Solicitar predicción";
+      btn.setAttribute("aria-busy", String(isLoading));
+      if (isLoading) {
+        errorBox.hidden = true;
+        showState("loading");
+        liveStatus.textContent = "Generando predicción.";
+      } else {
+        showState(hasResult ? "result" : "empty");
+      }
+    }
+
+    function httpErrorMessage(status) {
+      if (status === 400) return "El orquestador no aceptó la solicitud (error 400).";
+      if (status === 404) return "No se encontró el servicio de predicciones (error 404). Comprueba que el orquestador expone la ruta /executions.";
+      if (status === 500) return "El servidor tuvo un error interno al generar la predicción (error 500). Inténtalo de nuevo en unos minutos.";
+      if (status === 502 || status === 503 || status === 504) {
+        return "Alguno de los servicios (adquisición o predicción) no está disponible (error " + status + "). Inténtalo de nuevo en unos minutos.";
+      }
+      return "El servidor respondió con el código " + status + ".";
+    }
+
+    function showError(message) {
+      errorText.textContent = message;
+      errorBox.hidden = false;
+      liveStatus.textContent = "Error: " + message;
+    }
+
+    function renderResult(data) {
+      const date = new Date(data.timestamp);
+      const validDate = !isNaN(date.getTime());
+
+      $("predictionValue").textContent = numberFormat.format(data.prediction);
+
+      const timeEl = $("predictionTime");
+      if (validDate) {
+        timeEl.textContent = dateFormat.format(date);
+        timeEl.setAttribute("datetime", date.toISOString());
+        $("timezoneNote").textContent = "Zona horaria: " + Intl.DateTimeFormat().resolvedOptions().timeZone;
+      } else {
+        timeEl.textContent = "Fecha no disponible";
+        timeEl.removeAttribute("datetime");
+        $("timezoneNote").textContent = "";
+      }
+
+      [["dataId", data.dataId], ["predictionId", data.predictionId], ["rawTimestamp", data.timestamp]].forEach(([id, value]) => {
+        const el = $(id);
+        el.textContent = value || "No disponible";
+        el.classList.toggle("text-soft", !value);
+      });
+      document.querySelectorAll(".copy-btn").forEach((b) => { b.hidden = !navigator.clipboard; });
+
+      hasResult = true;
+      liveStatus.textContent = "Predicción generada: " + numberFormat.format(data.prediction) + ".";
+    }
+
+    async function predict() {
+      if (btn.disabled) return;
+      setLoading(true);
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+      try {
+        const response = await fetch(ENDPOINT, { method: "POST", signal: controller.signal });
+
+        if (!response.ok) {
+          showError(httpErrorMessage(response.status));
+          return;
+        }
+
+        let data;
+        try {
+          data = await response.json();
+        } catch (e) {
+          showError("El servidor devolvió una respuesta que no es JSON válido.");
+          return;
+        }
+
+        if (!data || typeof data.prediction !== "number" || !isFinite(data.prediction)) {
+          showError("La respuesta del servidor no incluye un valor de predicción válido.");
+          return;
+        }
+
+        renderResult(data);
+      } catch (e) {
+        if (e.name === "AbortError") {
+          showError("El servidor tardó más de " + TIMEOUT_MS / 1000 + " segundos en responder. Inténtalo de nuevo.");
+        } else {
+          showError("No se pudo conectar con el servidor (localhost:8080). Comprueba que el orquestador está en marcha y que permite peticiones desde esta página.");
+        }
+      } finally {
+        clearTimeout(timer);
+        setLoading(false);
+      }
+    }
+
+    document.querySelectorAll(".copy-btn").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const text = $(button.dataset.copy).textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          const icon = button.querySelector("i");
+          icon.className = "bi bi-check2";
+          liveStatus.textContent = "Identificador copiado.";
+          setTimeout(() => { icon.className = "bi bi-clipboard"; }, 1500);
+        } catch (e) {
+          liveStatus.textContent = "No se pudo copiar el identificador.";
+        }
+      });
+    });
+
+    btn.addEventListener("click", predict);
+  </script>
+</body>
+</html>
